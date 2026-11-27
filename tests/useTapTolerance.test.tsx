@@ -22,6 +22,7 @@ function pointer(
   x: number,
   y: number,
   pointerId = 1,
+  pointerType = "mouse",
 ): void {
   target.dispatchEvent(
     new PointerEvent(type, {
@@ -30,8 +31,34 @@ function pointer(
       clientX: x,
       clientY: y,
       pointerId,
+      pointerType,
     }),
   )
+}
+
+/** Touch events keep firing after the browser cancels the pointer. */
+function touch(
+  type: string,
+  target: EventTarget,
+  x: number,
+  y: number,
+  identifier = 1,
+): void {
+  target.dispatchEvent(
+    new TouchEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      changedTouches: [
+        new Touch({ identifier, target, clientX: x, clientY: y }),
+      ],
+    }),
+  )
+}
+
+/** A finger going down, in the order Chrome reports it. */
+function fingerDown(target: EventTarget, x: number, y: number, id = 1): void {
+  pointer("pointerdown", target, x, y, id + 10, "touch")
+  touch("touchstart", target, x, y, id)
 }
 
 /** Simulates the browser's own click after a press. */
@@ -218,6 +245,104 @@ describe("useTapTolerance", () => {
     await flush()
 
     expect(clicks()).toBe(0)
+  })
+
+  describe("in scroll areas", () => {
+    it("still clicks when the browser turned a short press into a scroll", async () => {
+      const button = query(mount("<button>Go</button>"), "button")
+      const clicks = countClicks(button)
+      renderHook(() => {
+        useTapTolerance()
+      })
+
+      fingerDown(button, 10, 100)
+      touch("touchmove", button, 10, 85)
+      pointer("pointercancel", button, 10, 85, 11, "touch")
+      touch("touchmove", button, 10, 80)
+      touch("touchend", button, 10, 80)
+      await flush()
+
+      expect(clicks()).toBe(1)
+    })
+
+    it("does not click a scroll beyond scrollThreshold", async () => {
+      const button = query(mount("<button>Go</button>"), "button")
+      const clicks = countClicks(button)
+      renderHook(() => {
+        useTapTolerance({ scrollThreshold: 30 })
+      })
+
+      fingerDown(button, 10, 100)
+      touch("touchmove", button, 10, 85)
+      pointer("pointercancel", button, 10, 85, 11, "touch")
+      touch("touchmove", button, 10, 60)
+      touch("touchend", button, 10, 60)
+      await flush()
+
+      expect(clicks()).toBe(0)
+    })
+
+    it("does not click multi-finger gestures the browser took over", async () => {
+      const container = mount(
+        "<button id='a'>A</button><button id='b'>B</button>",
+      )
+      const a = query(container, "#a")
+      const b = query(container, "#b")
+      const clicks = countClicks(container)
+      renderHook(() => {
+        useTapTolerance()
+      })
+
+      fingerDown(a, 10, 10, 1)
+      fingerDown(b, 100, 10, 2)
+      pointer("pointercancel", a, 10, 10, 11, "touch")
+      pointer("pointercancel", b, 100, 10, 12, "touch")
+      touch("touchend", a, 5, 10, 1)
+      touch("touchend", b, 105, 10, 2)
+      await flush()
+
+      expect(clicks()).toBe(0)
+    })
+
+    it("does not click a touch the browser cancelled", async () => {
+      const button = query(mount("<button>Go</button>"), "button")
+      const clicks = countClicks(button)
+      renderHook(() => {
+        useTapTolerance()
+      })
+
+      fingerDown(button, 10, 100)
+      pointer("pointercancel", button, 10, 100, 11, "touch")
+      touch("touchcancel", button, 10, 100)
+      touch("touchend", button, 10, 100)
+      await flush()
+
+      expect(clicks()).toBe(0)
+    })
+  })
+
+  it("clicks a touch press once when it ends normally", async () => {
+    const button = query(mount("<button>Go</button>"), "button")
+    const clicks = countClicks(button)
+    renderHook(() => {
+      useTapTolerance()
+    })
+
+    fingerDown(button, 10, 10)
+    pointer("pointerup", button, 12, 10, 11, "touch")
+    touch("touchend", button, 12, 10)
+    await flush()
+
+    expect(clicks()).toBe(1)
+  })
+
+  it("allows pinch-zoom when pinchZoom is set", () => {
+    const { unmount } = renderHook(() => {
+      useTapTolerance({ pinchZoom: true })
+    })
+
+    expect(document.body.style.touchAction).toBe("pinch-zoom")
+    unmount()
   })
 
   it("sets touch-action while mounted and restores it on unmount", async () => {
