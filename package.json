@@ -1,6 +1,6 @@
 {
   "name": "@artcom/react-tap-tolerance",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "React hook that keeps taps clicking on imprecise touch hardware by tolerating small pointer movement.",
   "type": "module",
   "license": "MIT",
@@ -46,7 +46,7 @@
     "lint": "eslint ."
   },
   "peerDependencies": {
-    "react": "^18.0.0 || ^19.0.0"
+    "react": "^17.0.0 || ^18.0.0 || ^19.0.0"
   },
   "devDependencies": {
     "@eslint/compat": "^2.0.0",
